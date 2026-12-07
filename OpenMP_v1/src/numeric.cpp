@@ -1,4 +1,5 @@
 #include "../include/numeric.hpp"
+#include "../include/prefetch.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -20,6 +21,12 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
     std::vector<std::vector<Entry>> rowlist(n);
     for (std::size_t k = 0; k < n; k++) {
         for (auto idx = symbolic.col_ptr[k]; idx < symbolic.col_ptr[k + 1]; idx++) {
+#if PRS_PREFETCH_ENABLED(PRS_PF_ROWLIST)
+            auto prefetchIdx = idx + PRS_PREFETCH_DISTANCE;
+            if (prefetchIdx < symbolic.col_ptr[k + 1]) {
+                PRS_PREFETCH_WRITE(&rowlist[symbolic.row_indices[prefetchIdx]]);
+            }
+#endif
             rowlist[symbolic.row_indices[idx]].push_back({k, idx});
         }
     }
@@ -31,17 +38,66 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
         for (std::size_t j = 0; j < n; j++) {
 #pragma omp single
             {
-                for (auto idx = PAPt.col_ptr[j]; idx < PAPt.col_ptr[j + 1]; idx++) {
+                auto scatterBegin = PAPt.col_ptr[j];
+                auto scatterEnd = PAPt.col_ptr[j + 1];
+#if PRS_PREFETCH_ENABLED(PRS_PF_SCATTER)
+                auto scatterCount = scatterEnd - scatterBegin;
+                auto scatterMainEnd =
+                    scatterBegin + (scatterCount > PRS_PREFETCH_DISTANCE
+                                        ? scatterCount - PRS_PREFETCH_DISTANCE
+                                        : 0);
+                for (auto idx = scatterBegin; idx < scatterMainEnd; idx++) {
+                    PRS_PREFETCH_WRITE(&w[PAPt.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
                     w[PAPt.row_indices[idx]] = PAPt.values[idx];
                 }
+                for (auto idx = scatterMainEnd; idx < scatterEnd; idx++) {
+                    w[PAPt.row_indices[idx]] = PAPt.values[idx];
+                }
+#else
+                for (auto idx = scatterBegin; idx < scatterEnd; idx++) {
+                    w[PAPt.row_indices[idx]] = PAPt.values[idx];
+                }
+#endif
 
-                for (const auto& entry : rowlist[j]) {
+                auto& entries = rowlist[j];
+                for (std::size_t e = 0; e < entries.size(); e++) {
+                    const auto& entry = entries[e];
+#if PRS_PREFETCH_ENABLED(PRS_PF_CMOD_OUTER)
+                    if (e + 1 < entries.size()) {
+                        const auto& next = entries[e + 1];
+                        auto nextBegin = next.pos + 1;
+                        auto nextEnd = symbolic.col_ptr[next.col + 1];
+                        if (nextBegin < nextEnd) {
+                            PRS_PREFETCH_READ(&L.lower.values[nextBegin]);
+                            if (nextBegin + 4 < nextEnd) {
+                                PRS_PREFETCH_READ(&L.lower.values[nextBegin + 4]);
+                            }
+                        }
+                    }
+#endif
                     auto conjLjk = std::conj(L.lower.values[entry.pos]);
                     w[j] -= std::norm(L.lower.values[entry.pos]);
 
-                    for (auto idx = entry.pos + 1; idx < symbolic.col_ptr[entry.col + 1]; idx++) {
+                    auto cmodBegin = entry.pos + 1;
+                    auto cmodEnd = symbolic.col_ptr[entry.col + 1];
+#if PRS_PREFETCH_ENABLED(PRS_PF_CMOD_INNER)
+                    auto cmodCount = cmodEnd - cmodBegin;
+                    auto cmodMainEnd =
+                        cmodBegin + (cmodCount > PRS_PREFETCH_DISTANCE
+                                         ? cmodCount - PRS_PREFETCH_DISTANCE
+                                         : 0);
+                    for (auto idx = cmodBegin; idx < cmodMainEnd; idx++) {
+                        PRS_PREFETCH_WRITE(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
                         w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
                     }
+                    for (auto idx = cmodMainEnd; idx < cmodEnd; idx++) {
+                        w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
+                    }
+#else
+                    for (auto idx = cmodBegin; idx < cmodEnd; idx++) {
+                        w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
+                    }
+#endif
                 }
 
                 auto pivot = w[j].real();
@@ -57,8 +113,15 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
                 break;
             }
 
+            auto gatherBegin = symbolic.col_ptr[j];
+            auto gatherEnd = symbolic.col_ptr[j + 1];
 #pragma omp for schedule(static)
-            for (std::size_t idx = symbolic.col_ptr[j]; idx < symbolic.col_ptr[j + 1]; idx++) {
+            for (std::size_t idx = gatherBegin; idx < gatherEnd; idx++) {
+#if PRS_PREFETCH_ENABLED(PRS_PF_GATHER)
+                if (idx + PRS_PREFETCH_DISTANCE < gatherEnd) {
+                    PRS_PREFETCH_READ(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
+                }
+#endif
                 auto r = symbolic.row_indices[idx];
                 L.lower.values[idx] = w[r] / L.diag[j];
                 w[r] = Complex(0.0, 0.0);
@@ -85,15 +148,47 @@ std::vector<Complex> solve(const NumericFactor& L, const std::vector<std::size_t
 
     for (std::size_t j = 0; j < n; j++) {
         y[j] /= L.diag[j];
-        for (auto idx = lower.col_ptr[j]; idx < lower.col_ptr[j + 1]; idx++) {
+        auto begin = lower.col_ptr[j];
+        auto end = lower.col_ptr[j + 1];
+#if PRS_PREFETCH_ENABLED(PRS_PF_SOLVE)
+        auto count = end - begin;
+        auto mainEnd = begin + (count > PRS_PREFETCH_DISTANCE
+                                    ? count - PRS_PREFETCH_DISTANCE
+                                    : 0);
+        for (auto idx = begin; idx < mainEnd; idx++) {
+            PRS_PREFETCH_WRITE(&y[lower.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
             y[lower.row_indices[idx]] -= lower.values[idx] * y[j];
         }
+        for (auto idx = mainEnd; idx < end; idx++) {
+            y[lower.row_indices[idx]] -= lower.values[idx] * y[j];
+        }
+#else
+        for (auto idx = begin; idx < end; idx++) {
+            y[lower.row_indices[idx]] -= lower.values[idx] * y[j];
+        }
+#endif
     }
 
     for (auto j = n; j-- > 0;) {
-        for (auto idx = lower.col_ptr[j]; idx < lower.col_ptr[j + 1]; idx++) {
+        auto begin = lower.col_ptr[j];
+        auto end = lower.col_ptr[j + 1];
+#if PRS_PREFETCH_ENABLED(PRS_PF_SOLVE)
+        auto count = end - begin;
+        auto mainEnd = begin + (count > PRS_PREFETCH_DISTANCE
+                                    ? count - PRS_PREFETCH_DISTANCE
+                                    : 0);
+        for (auto idx = begin; idx < mainEnd; idx++) {
+            PRS_PREFETCH_READ(&y[lower.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
             y[j] -= std::conj(lower.values[idx]) * y[lower.row_indices[idx]];
         }
+        for (auto idx = mainEnd; idx < end; idx++) {
+            y[j] -= std::conj(lower.values[idx]) * y[lower.row_indices[idx]];
+        }
+#else
+        for (auto idx = begin; idx < end; idx++) {
+            y[j] -= std::conj(lower.values[idx]) * y[lower.row_indices[idx]];
+        }
+#endif
         y[j] /= L.diag[j];
     }
 

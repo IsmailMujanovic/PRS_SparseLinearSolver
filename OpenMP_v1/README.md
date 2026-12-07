@@ -147,6 +147,20 @@ Benchmark mjeri svaku fazu odvojeno i podrazumijevano ispisuje samo vremena za �
 
 Glavni zaključak mjerenja na Apple M1: numerička Cholesky faktorizacija je konkurentna SuperLU-u (na istom poretku je čak brža u zidnom vremenu), dok je implementacija Minimum Degree orderinga dominantno usko grlo. Na 2D Laplacianu sa `n = 14400`, ordering zauzima oko 94% vremena i skoro 100% zaostajanja za SuperLU-om; popunjenost koju MD proizvodi je blizu SuperLU MMD popunjenosti, pa je problem u brzini implementacije MD-a (`std::set` i linearno traženje minimuma), a ne u kvalitetu poretka.
 
+## Prefetch eksperiment
+
+`include/prefetch.hpp` dodaje opcionalne software prefetch instrukcije u numeričku faktorizaciju. Put je isključen po defaultu i uključuje se sa `-DPRS_ENABLE_PREFETCH=1` (CMake: `-DPRS_ENABLE_PREFETCH=ON`, Make: `PREFETCH=1`). Lokacije se biraju bitmaskom `PRS_PREFETCH_SITES`, a udaljenost sa `PRS_PREFETCH_DISTANCE`.
+
+Za mjerenje faza bez SuperLU i bez `validateHPD` koristi se `bench_phases`:
+
+```powershell
+.\benchmark\run-prefetch.ps1 -Grids 60,80,100,120,160 -Threads 1,6,12 -Repeat 20 -Warmup 2 -IncludeSerial
+```
+
+Na Linuxu/macOS-u odgovarajuća skripta je `benchmark/run-prefetch.sh`.
+
+Rezultat: prefetch nije dao mjerljivo ubrzanje. Trenutna OpenMP numerička faktorizacija je znatno sporija od serijske pri više niti jer se dominantni `cmod` izvršava u `single` regionu, a svaka kolona plaća dvije barijere. Detaljna metodologija, tabele i preporuke su u [docs/prefetch.md](docs/prefetch.md); kratak pregled je u [docs/prefetch-simple.md](docs/prefetch-simple.md).
+
 ## Dokumentacija
 
 Detaljnije objašnjenje cijelog procesa nalazi se u [docs/EXPLANATION.md](docs/EXPLANATION.md). Provjera ulazne matrice opisana je gore u sekciji "Provjera ulazne matrice".

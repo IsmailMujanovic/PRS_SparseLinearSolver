@@ -1,6 +1,15 @@
 CXX ?= c++
 CXXFLAGS ?= -std=c++17 -O3 -Wall -Wextra -fopenmp -Iinclude
 
+PREFETCH ?= 0
+PREFETCH_DISTANCE ?= 8
+PREFETCH_SITES ?= 1
+PREFETCH_WRITE_HINT ?= 1
+PREFETCH_FLAGS := -DPRS_ENABLE_PREFETCH=$(PREFETCH) \
+                  -DPRS_PREFETCH_DISTANCE=$(PREFETCH_DISTANCE) \
+                  -DPRS_PREFETCH_SITES=$(PREFETCH_SITES) \
+                  -DPRS_PREFETCH_WRITE_HINT=$(PREFETCH_WRITE_HINT)
+
 SUPERLU_PREFIX := $(shell brew --prefix superlu 2>/dev/null)
 OPENBLAS_PREFIX := $(shell brew --prefix openblas 2>/dev/null)
 
@@ -77,9 +86,10 @@ endif
 SRC := src/matrix.cpp src/amd.cpp src/md.cpp src/permute.cpp src/symbolic.cpp src/numeric.cpp
 PROGRAM_SRC := src/main.cpp src/validate.cpp $(SRC)
 BENCH_SRC := benchmark/bench_superlu.cpp benchmark/superlu_adapter.cpp $(SRC)
+PHASE_BENCH_SRC := benchmark/bench_phases.cpp $(SRC)
 HEADERS := $(wildcard include/*.hpp) benchmark/superlu_adapter.hpp
 
-.PHONY: all program bench run clean
+.PHONY: all program bench bench_phases run clean
 
 all: program
 
@@ -87,13 +97,19 @@ program: build/program
 
 bench: build/bench
 
+bench_phases: build/bench_phases
+
 build/program: $(PROGRAM_SRC) $(HEADERS)
 	@mkdir -p build
-	$(CXX) $(CXXFLAGS) $(PROGRAM_SRC) -o $@
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) $(PROGRAM_SRC) -o $@
 
 build/bench: $(BENCH_SRC) $(HEADERS)
 	@mkdir -p build
-	$(CXX) $(CXXFLAGS) $(BENCH_CPPFLAGS) $(BENCH_SRC) $(BENCH_LDFLAGS) $(BENCH_RPATH) $(BENCH_LDLIBS) -o $@
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) $(BENCH_CPPFLAGS) $(BENCH_SRC) $(BENCH_LDFLAGS) $(BENCH_RPATH) $(BENCH_LDLIBS) -o $@
+
+build/bench_phases: $(PHASE_BENCH_SRC) $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) $(PHASE_BENCH_SRC) -o $@
 
 run: build/bench
 	./benchmark/run.sh

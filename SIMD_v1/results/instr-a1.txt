@@ -1,0 +1,5 @@
+binary: build/bench-simd-a1
+ymm occurrences: 185
+vpgather occurrences: 0
+vfmadd occurrences: 48
+vdivpd occurrences: 1

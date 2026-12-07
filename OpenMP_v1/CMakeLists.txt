@@ -10,6 +10,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PRS_ENABLE_PROFILE "Print wall-clock timings for solver phases" OFF)
+option(PRS_ENABLE_PREFETCH "Enable custom software prefetch in the numeric kernel" OFF)
+set(PRS_PREFETCH_DISTANCE "8" CACHE STRING "Software prefetch lookahead distance in elements")
+set(PRS_PREFETCH_SITES "1" CACHE STRING "Software prefetch site bitmask (see include/prefetch.hpp)")
+set(PRS_PREFETCH_WRITE_HINT "1" CACHE STRING "Use prefetchw (1) or prefetcht0 (0) for write destinations")
+
+if(PRS_ENABLE_PREFETCH)
+    set(PRS_PREFETCH_DEFINITIONS
+        PRS_ENABLE_PREFETCH=1
+        PRS_PREFETCH_DISTANCE=${PRS_PREFETCH_DISTANCE}
+        PRS_PREFETCH_SITES=${PRS_PREFETCH_SITES}
+        PRS_PREFETCH_WRITE_HINT=${PRS_PREFETCH_WRITE_HINT})
+else()
+    set(PRS_PREFETCH_DEFINITIONS PRS_ENABLE_PREFETCH=0)
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
@@ -25,6 +39,7 @@ set(SOLVER_SOURCES
 
 add_library(prs_solver STATIC ${SOLVER_SOURCES})
 target_include_directories(prs_solver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_definitions(prs_solver PRIVATE ${PRS_PREFETCH_DEFINITIONS})
 
 find_package(OpenMP QUIET)
 if(OpenMP_CXX_FOUND)
@@ -46,12 +61,19 @@ target_include_directories(bench PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/benchmark)
 target_link_libraries(bench PRIVATE prs_solver)
 
+add_executable(bench_phases benchmark/bench_phases.cpp)
+target_include_directories(bench_phases PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_definitions(bench_phases PRIVATE ${PRS_PREFETCH_DEFINITIONS})
+target_link_libraries(bench_phases PRIVATE prs_solver)
+
 if(MSVC)
     target_compile_options(program PRIVATE /utf-8)
     target_compile_options(bench PRIVATE /utf-8)
+    target_compile_options(bench_phases PRIVATE /utf-8)
 else()
     target_compile_options(prs_solver PRIVATE -fno-omit-frame-pointer)
     target_compile_options(program PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(bench_phases PRIVATE -fno-omit-frame-pointer)
 endif()
 
 set(SUPERLU_ROOT "" CACHE PATH "SuperLU installation prefix")
