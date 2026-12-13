@@ -32,94 +32,67 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
     }
 
     std::vector<Complex> w(n, Complex(0.0, 0.0));
-    bool invalidPivot = false;
-        for (std::size_t j = 0; j < n; j++) {
-            auto scatterBegin = PAPt.col_ptr[j];
-            auto scatterEnd = PAPt.col_ptr[j + 1];
+    for (std::size_t j = 0; j < n; j++) {
+        auto scatterBegin = PAPt.col_ptr[j];
+        auto scatterEnd = PAPt.col_ptr[j + 1];
 #if PRS_PREFETCH_ENABLED(PRS_PF_SCATTER)
-            auto scatterCount = scatterEnd - scatterBegin;
-            auto scatterMainEnd =
-                scatterBegin + (scatterCount > PRS_PREFETCH_DISTANCE
-                                    ? scatterCount - PRS_PREFETCH_DISTANCE
-                                    : 0);
-            for (auto idx = scatterBegin; idx < scatterMainEnd; idx++) {
-                PRS_PREFETCH_WRITE(&w[PAPt.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
-                w[PAPt.row_indices[idx]] = PAPt.values[idx];
-            }
-            for (auto idx = scatterMainEnd; idx < scatterEnd; idx++) {
-                w[PAPt.row_indices[idx]] = PAPt.values[idx];
-            }
+        auto scatterCount = scatterEnd - scatterBegin;
+        auto scatterMainEnd =
+            scatterBegin + (scatterCount > PRS_PREFETCH_DISTANCE
+                                ? scatterCount - PRS_PREFETCH_DISTANCE
+                                : 0);
+        for (auto idx = scatterBegin; idx < scatterMainEnd; idx++) {
+            PRS_PREFETCH_WRITE(&w[PAPt.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
+            w[PAPt.row_indices[idx]] = PAPt.values[idx];
+        }
+        for (auto idx = scatterMainEnd; idx < scatterEnd; idx++) {
+            w[PAPt.row_indices[idx]] = PAPt.values[idx];
+        }
 #else
-            for (auto idx = scatterBegin; idx < scatterEnd; idx++) {
-                w[PAPt.row_indices[idx]] = PAPt.values[idx];
-            }
+        for (auto idx = scatterBegin; idx < scatterEnd; idx++) {
+            w[PAPt.row_indices[idx]] = PAPt.values[idx];
+        }
 #endif
 
-            auto& entries = rowlist[j];
-            for (std::size_t e = 0; e < entries.size(); e++) {
-                const auto& entry = entries[e];
+        auto& entries = rowlist[j];
+        for (std::size_t e = 0; e < entries.size(); e++) {
+            const auto& entry = entries[e];
 #if PRS_PREFETCH_ENABLED(PRS_PF_CMOD_OUTER)
-                if (e + 1 < entries.size()) {
-                    const auto& next = entries[e + 1];
-                    auto nextBegin = next.pos + 1;
-                    auto nextEnd = symbolic.col_ptr[next.col + 1];
-                    if (nextBegin < nextEnd) {
-                        PRS_PREFETCH_READ(&L.lower.values[nextBegin]);
-                        if (nextBegin + 4 < nextEnd) {
-                            PRS_PREFETCH_READ(&L.lower.values[nextBegin + 4]);
-                        }
+            if (e + 1 < entries.size()) {
+                const auto& next = entries[e + 1];
+                auto nextBegin = next.pos + 1;
+                auto nextEnd = symbolic.col_ptr[next.col + 1];
+                if (nextBegin < nextEnd) {
+                    PRS_PREFETCH_READ(&L.lower.values[nextBegin]);
+                    if (nextBegin + 4 < nextEnd) {
+                        PRS_PREFETCH_READ(&L.lower.values[nextBegin + 4]);
                     }
                 }
+            }
 #endif
-                auto conjLjk = std::conj(L.lower.values[entry.pos]);
-                w[j] -= std::norm(L.lower.values[entry.pos]);
+            auto conjLjk = std::conj(L.lower.values[entry.pos]);
+            w[j] -= std::norm(L.lower.values[entry.pos]);
 
-                auto cmodBegin = entry.pos + 1;
-                auto cmodEnd = symbolic.col_ptr[entry.col + 1];
+            auto cmodBegin = entry.pos + 1;
+            auto cmodEnd = symbolic.col_ptr[entry.col + 1];
 #if PRS_PREFETCH_ENABLED(PRS_PF_CMOD_INNER)
-                auto cmodCount = cmodEnd - cmodBegin;
-                auto cmodMainEnd =
-                    cmodBegin + (cmodCount > PRS_PREFETCH_DISTANCE
-                                     ? cmodCount - PRS_PREFETCH_DISTANCE
-                                     : 0);
-                for (auto idx = cmodBegin; idx < cmodMainEnd; idx++) {
-                    PRS_PREFETCH_WRITE(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
-                    w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
-                }
-                for (auto idx = cmodMainEnd; idx < cmodEnd; idx++) {
-                    w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
-                }
+            auto cmodCount = cmodEnd - cmodBegin;
+            auto cmodMainEnd =
+                cmodBegin + (cmodCount > PRS_PREFETCH_DISTANCE
+                                 ? cmodCount - PRS_PREFETCH_DISTANCE
+                                 : 0);
+            for (auto idx = cmodBegin; idx < cmodMainEnd; idx++) {
+                PRS_PREFETCH_WRITE(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
+                w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
+            }
+            for (auto idx = cmodMainEnd; idx < cmodEnd; idx++) {
+                w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
+            }
 #else
-                for (auto idx = cmodBegin; idx < cmodEnd; idx++) {
-                    w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
-                }
+            for (auto idx = cmodBegin; idx < cmodEnd; idx++) {
+                w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
+            }
 #endif
-            }
-
-        	auto pivot = w[j].real();
-        	if (!std::isfinite(pivot) || pivot <= 0.0) {
-                invalidPivot = true;
-            } else {
-                L.diag[j] = std::sqrt(pivot);
-                w[j] = Complex(0.0, 0.0);
-            }
-
-            if (invalidPivot) {
-                break;
-            }
-
-            auto gatherBegin = symbolic.col_ptr[j];
-            auto gatherEnd = symbolic.col_ptr[j + 1];
-            for (std::size_t idx = gatherBegin; idx < gatherEnd; idx++) {
-#if PRS_PREFETCH_ENABLED(PRS_PF_GATHER)
-                if (idx + PRS_PREFETCH_DISTANCE < gatherEnd) {
-                    PRS_PREFETCH_READ(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
-                }
-#endif
-                auto r = symbolic.row_indices[idx];
-                L.lower.values[idx] = w[r] / L.diag[j];
-                w[r] = Complex(0.0, 0.0);
-            }
         }
 
         auto pivot = w[j].real();
@@ -130,7 +103,14 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
         L.diag[j] = std::sqrt(pivot);
         w[j] = Complex(0.0, 0.0);
 
-        for (std::size_t idx = symbolic.col_ptr[j]; idx < symbolic.col_ptr[j + 1]; idx++) {
+        auto gatherBegin = symbolic.col_ptr[j];
+        auto gatherEnd = symbolic.col_ptr[j + 1];
+        for (std::size_t idx = gatherBegin; idx < gatherEnd; idx++) {
+#if PRS_PREFETCH_ENABLED(PRS_PF_GATHER)
+            if (idx + PRS_PREFETCH_DISTANCE < gatherEnd) {
+                PRS_PREFETCH_READ(&w[symbolic.row_indices[idx + PRS_PREFETCH_DISTANCE]]);
+            }
+#endif
             auto r = symbolic.row_indices[idx];
             L.lower.values[idx] = w[r] / L.diag[j];
             w[r] = Complex(0.0, 0.0);
