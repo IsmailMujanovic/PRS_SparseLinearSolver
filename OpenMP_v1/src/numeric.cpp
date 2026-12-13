@@ -19,6 +19,16 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
         std::size_t pos;
     };
     std::vector<std::vector<Entry>> rowlist(n);
+    std::vector<std::size_t> rowlistSizes(n, 0);
+    for (std::size_t k = 0; k < n; k++) {
+        for (auto idx = symbolic.col_ptr[k]; idx < symbolic.col_ptr[k + 1]; idx++) {
+            rowlistSizes[symbolic.row_indices[idx]]++;
+        }
+    }
+    for (std::size_t row = 0; row < n; row++) {
+        rowlist[row].reserve(rowlistSizes[row]);
+    }
+
     for (std::size_t k = 0; k < n; k++) {
         for (auto idx = symbolic.col_ptr[k]; idx < symbolic.col_ptr[k + 1]; idx++) {
 #if PRS_PREFETCH_ENABLED(PRS_PF_ROWLIST)

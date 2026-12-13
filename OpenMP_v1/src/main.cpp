@@ -10,6 +10,7 @@
 #endif
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 
 using Dense = std::vector<std::vector<Complex>>;
@@ -144,16 +145,51 @@ bool check(const Matrix& A, const std::string& name) {
 
     return factorError < 1e-10 && solveError < 1e-10;
 #else
-    // Prevent compiler from optimizing away 'x' when error check is disabled
+    double maxSolutionError = 0.0;
+    double knownSolutionScale = 0.0;
+    double solutionScale = 0.0;
+    for (std::size_t i = 0; i < n; i++) {
+        maxSolutionError = std::max(maxSolutionError, std::abs(x[i] - xKnown[i]));
+        knownSolutionScale = std::max(knownSolutionScale, std::abs(xKnown[i]));
+        solutionScale = std::max(solutionScale, std::abs(x[i]));
+    }
+    auto relativeSolutionError = maxSolutionError / std::max(1.0, knownSolutionScale);
+
+    auto residual = b;
+    std::vector<double> rowSums(n, 0.0);
+    for (std::size_t c = 0; c < n; c++) {
+        for (auto idx = A.col_ptr[c]; idx < A.col_ptr[c + 1]; idx++) {
+            auto r = A.row_indices[idx];
+            residual[r] -= A.values[idx] * x[c];
+            rowSums[r] += std::abs(A.values[idx]);
+        }
+    }
+
+    double maxResidual = 0.0;
+    double maxRightHandSide = 0.0;
+    double matrixInfinityNorm = 0.0;
+    for (std::size_t i = 0; i < n; i++) {
+        maxResidual = std::max(maxResidual, std::abs(residual[i]));
+        maxRightHandSide = std::max(maxRightHandSide, std::abs(b[i]));
+        matrixInfinityNorm = std::max(matrixInfinityNorm, rowSums[i]);
+    }
+    auto residualScale = matrixInfinityNorm * solutionScale + maxRightHandSide;
+    auto relativeResidual = maxResidual / std::max(1.0, residualScale);
+    auto solutionOk = std::isfinite(relativeResidual) && relativeResidual < 1e-10;
+
     std::cout << name << ": n=" << n << ", nnz(A)=" << A.values.size() << ", nnz(L)=" << L.lower.values.size() + n
-              << ", x[0]=" << x[0] << "\n";
+              << ", x[0]=" << x[0] << ", relative_solution_error=" << relativeSolutionError
+              << ", relative_residual=" << relativeResidual << "\n";
     std::cout << "  profile [ms]: validation=" << timings.validation * 1000.0
               << ", ordering=" << timings.ordering * 1000.0
               << ", permutation=" << timings.permutation * 1000.0
               << ", symbolic=" << timings.symbolic * 1000.0
               << ", numeric=" << timings.numeric * 1000.0
               << ", solve=" << timings.solve * 1000.0 << "\n";
-    return true;
+    if (!solutionOk) {
+        std::cerr << name << ": residual check failed\n";
+    }
+    return solutionOk;
 #endif
 }
 

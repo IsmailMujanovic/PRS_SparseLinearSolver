@@ -11,6 +11,23 @@ Matrix permute(const Matrix& A, const std::vector<std::size_t>& P) {
     }
 
     std::vector<std::vector<std::pair<std::size_t, Complex>>> columns(n);
+    std::vector<std::size_t> columnSizes(n, 0);
+    for (std::size_t c = 0; c < n; c++) {
+        for (auto idx = A.col_ptr[c]; idx < A.col_ptr[c + 1]; idx++) {
+            auto r = A.row_indices[idx];
+            if (r < c) {
+                continue;
+            }
+
+            auto newR = invP[r];
+            auto newC = invP[c];
+            columnSizes[std::max(newR, newC)]++;
+        }
+    }
+    for (std::size_t j = 0; j < n; j++) {
+        columns[j].reserve(columnSizes[j]);
+    }
+
     for (std::size_t c = 0; c < n; c++) {
         for (auto idx = A.col_ptr[c]; idx < A.col_ptr[c + 1]; idx++) {
             auto r = A.row_indices[idx];
@@ -29,7 +46,6 @@ Matrix permute(const Matrix& A, const std::vector<std::size_t>& P) {
     }
 
     Matrix result(n);
-    std::vector<std::size_t> columnSizes(n);
 #pragma omp parallel for schedule(static) if (n >= 64)
     for (std::size_t j = 0; j < n; j++) {
         std::sort(columns[j].begin(), columns[j].end(), [](const auto& a, const auto& b) {

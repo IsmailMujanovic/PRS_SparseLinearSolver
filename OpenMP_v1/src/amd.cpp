@@ -14,6 +14,20 @@ AMD_Graph::AMD_Graph(const Matrix& matrix)
       bucket_head(matrix.n, NONE), bucket_next(matrix.n, NONE), bucket_prev(matrix.n, NONE),
       member_next(matrix.n, NONE), member_tail(matrix.n, NONE),
       mark(matrix.n, 0), elem_stamp(matrix.n, 0), elem_external(matrix.n, 0), outside_weight(matrix.n, 0) {
+    std::vector<std::size_t> adjacencySizes(n, 0);
+    for (std::size_t c = 0; c < n; c++) {
+        for (auto idx = matrix.col_ptr[c]; idx < matrix.col_ptr[c + 1]; idx++) {
+            auto r = matrix.row_indices[idx];
+            if (r != c) {
+                adjacencySizes[c]++;
+                adjacencySizes[r]++;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < n; i++) {
+        var_adj[i].reserve(adjacencySizes[i]);
+    }
+
     for (std::size_t c = 0; c < n; c++) {
         for (auto idx = matrix.col_ptr[c]; idx < matrix.col_ptr[c + 1]; idx++) {
             auto r = matrix.row_indices[idx];
