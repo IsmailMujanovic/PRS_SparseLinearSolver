@@ -85,6 +85,42 @@ Prije obrade svake matrice poziva se `validateHPD(A)` iz `include/validate.hpp`.
 
 Provjere koriste relativnu toleranciju (podrazumijevano `1e-12`), pa ne zavise od reda veličine elemenata. Ako matrica ne prođe provjeru, program ispisuje razlog (npr. koji element kvari simetriju ili na kojem indeksu je pivot nepravilan), preskače obradu te matrice i na kraju prijavljuje `FAILED`. Provjera je namjerno implementirana odvojeno od `numericFactorization`, kako greška u samom rješavaču ne bi mogla sakriti neispravan ulaz.
 
+## Konverzija koordinatnih matrica u CSC
+
+Alat `convert_matrices` pretvara zapis `row column real imaginary` sa indeksima koji počinju od 1 u CSC tekstualni zapis sa indeksima koji počinju od 0. Eksplicitni elementi nula se izostavljaju, a ponovljene koordinate se sabiraju. Izlaz sadrži dimenziju i broj nenultih elemenata, `col_ptr` (po jedan pokazivač za svaku kolonu i završni pokazivač), zatim `row_index real imaginary` zapise poredane po kolonama.
+
+Izgradite alat (`make convert_matrices` ili CMake target `convert_matrices`), pa ga pokrenite za svaku matricu:
+
+```powershell
+.\build\convert_matrices.exe matrices\pegase_2_complex.txt matrices\pegase_2_complex_csc.txt
+.\build\convert_matrices.exe matrices\pegase_6_complex.txt matrices\pegase_6_complex_csc.txt
+.\build\convert_matrices.exe matrices\pegase_8_complex.txt matrices\pegase_8_complex_csc.txt
+```
+
+Ako želite C++ definicije umjesto tekstualnog CSC zapisa, dodajte `--cpp` i ime `Matrix` varijable:
+
+```powershell
+.\build\convert_matrices.exe --cpp matrices\pegase_2_complex.txt matrices\pegase_2_complex_csc.cpp pegase_2_complex
+.\build\convert_matrices.exe --cpp matrices\pegase_6_complex.txt matrices\pegase_6_complex_csc.cpp pegase_6_complex
+.\build\convert_matrices.exe --cpp matrices\pegase_8_complex.txt matrices\pegase_8_complex_csc.cpp pegase_8_complex
+```
+
+Te varijable su deklarisane u `include/pegase_matrices.hpp`. Postoje tri odvojena executable-a, svaki povezan samo sa svojom matricom, pa nema argumenata za izbor. Za AMD uProf izgradite ih sa simbolima:
+
+```powershell
+make program_pegase_2 program_pegase_6 program_pegase_8 CXXFLAGS="-std=c++17 -O2 -g -fno-omit-frame-pointer -fopenmp -Iinclude"
+```
+
+Svaki executable uključuje `PRS_ENABLE_PROFILE` i pokreće svoju matricu bez argumenata. U AMD uProf-u napravite tri odvojena profile-a, koristeći po jednom:
+
+```powershell
+.\build\program_pegase_2.exe
+.\build\program_pegase_6.exe
+.\build\program_pegase_8.exe
+```
+
+Zadržite iste uProf postavke i isti broj OpenMP niti za sva tri snimanja. Uobičajeni `program` ostaje neizmijenjen i nastavlja koristiti slučajnu testnu matricu.
+
 ## Šta program radi
 
 Program za nekoliko kompleksnih Hermitijskih pozitivno-definitnih matrica (mala 4x4 i dvije slučajne rijetke, n=60 i n=300) izvršava cijeli tok:

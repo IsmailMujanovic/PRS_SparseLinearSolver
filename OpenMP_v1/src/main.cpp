@@ -5,6 +5,9 @@
 #include "../include/numeric.hpp"
 #include "../include/validate.hpp"
 #include "../include/generators.hpp"
+#ifdef PRS_WITH_PEGASE_MATRICES
+#include "../include/pegase_matrices.hpp"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -165,7 +168,25 @@ bool expectRejected(const Matrix& A, const std::string& name) {
     return true;
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+#if defined(PRS_WITH_PEGASE_MATRICES)
+    (void)argc;
+    (void)argv;
+#if PRS_PEGASE_MATRIX == 2
+    auto ok = check(pegase_2_complex, "PEGASE 2");
+#elif PRS_PEGASE_MATRIX == 6
+    auto ok = check(pegase_6_complex, "PEGASE 6");
+#elif PRS_PEGASE_MATRIX == 8
+    auto ok = check(pegase_8_complex, "PEGASE 8");
+#else
+#error "PRS_PEGASE_MATRIX must be 2, 6, or 8"
+#endif
+#else
+    (void)argv;
+    if (argc > 1) {
+        std::cerr << "PEGASE matrices use their dedicated executable; no arguments are needed\n";
+        return 2;
+    }
     auto ok = check(randomHPD(20000, 0.00035, 2), "random 5000");
 
 #ifndef PRS_ENABLE_PROFILE
@@ -197,6 +218,7 @@ int main() {
     ok = expectRejected(toCSC(indefinite), "indefinite") && ok;
     ok = expectRejected(toCSC(nonRealDiagonal), "non-real diagonal") && ok;
     ok = check(toCSC(complexHpd), "complex HPD 2x2") && ok;
+#endif
 #endif
 
     std::cout << (ok ? "ALL OK" : "FAILED") << "\n";

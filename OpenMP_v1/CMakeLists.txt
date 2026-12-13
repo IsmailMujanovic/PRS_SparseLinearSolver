@@ -46,8 +46,26 @@ if(OpenMP_CXX_FOUND)
     target_link_libraries(prs_solver PUBLIC OpenMP::OpenMP_CXX)
 endif()
 
-add_executable(program src/main.cpp src/validate.cpp)
+add_executable(program
+    src/main.cpp
+    src/validate.cpp)
 target_link_libraries(program PRIVATE prs_solver)
+
+function(add_pegase_program target matrix_number matrix_source)
+    add_executable(${target} src/main.cpp src/validate.cpp ${matrix_source})
+    target_link_libraries(${target} PRIVATE prs_solver)
+    target_compile_definitions(${target} PRIVATE
+        PRS_ENABLE_PROFILE=1
+        PRS_WITH_PEGASE_MATRICES=1
+        PRS_PEGASE_MATRIX=${matrix_number})
+endfunction()
+
+add_pegase_program(program_pegase_2 2 matrices/pegase_2_complex_csc.cpp)
+add_pegase_program(program_pegase_6 6 matrices/pegase_6_complex_csc.cpp)
+add_pegase_program(program_pegase_8 8 matrices/pegase_8_complex_csc.cpp)
+
+add_executable(convert_matrices tools/convert_matrices.cpp)
+target_link_libraries(convert_matrices PRIVATE prs_solver)
 
 if(PRS_ENABLE_PROFILE)
     target_compile_definitions(program PRIVATE PRS_ENABLE_PROFILE=1)
@@ -68,11 +86,19 @@ target_link_libraries(bench_phases PRIVATE prs_solver)
 
 if(MSVC)
     target_compile_options(program PRIVATE /utf-8)
+    target_compile_options(program_pegase_2 PRIVATE /utf-8)
+    target_compile_options(program_pegase_6 PRIVATE /utf-8)
+    target_compile_options(program_pegase_8 PRIVATE /utf-8)
+    target_compile_options(convert_matrices PRIVATE /utf-8)
     target_compile_options(bench PRIVATE /utf-8)
     target_compile_options(bench_phases PRIVATE /utf-8)
 else()
     target_compile_options(prs_solver PRIVATE -fno-omit-frame-pointer)
     target_compile_options(program PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(program_pegase_2 PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(program_pegase_6 PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(program_pegase_8 PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(convert_matrices PRIVATE -fno-omit-frame-pointer)
     target_compile_options(bench_phases PRIVATE -fno-omit-frame-pointer)
 endif()
 

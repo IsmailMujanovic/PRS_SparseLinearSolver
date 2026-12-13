@@ -85,23 +85,50 @@ endif
 
 SRC := src/matrix.cpp src/amd.cpp src/md.cpp src/permute.cpp src/symbolic.cpp src/numeric.cpp
 PROGRAM_SRC := src/main.cpp src/validate.cpp $(SRC)
+PEGASE_2_SRC := src/main.cpp src/validate.cpp matrices/pegase_2_complex_csc.cpp $(SRC)
+PEGASE_6_SRC := src/main.cpp src/validate.cpp matrices/pegase_6_complex_csc.cpp $(SRC)
+PEGASE_8_SRC := src/main.cpp src/validate.cpp matrices/pegase_8_complex_csc.cpp $(SRC)
 BENCH_SRC := benchmark/bench_superlu.cpp benchmark/superlu_adapter.cpp $(SRC)
 PHASE_BENCH_SRC := benchmark/bench_phases.cpp $(SRC)
 HEADERS := $(wildcard include/*.hpp) benchmark/superlu_adapter.hpp
 
-.PHONY: all program bench bench_phases run clean
+.PHONY: all program program_pegase_2 program_pegase_6 program_pegase_8 convert_matrices bench bench_phases run clean
 
 all: program
 
 program: build/program
 
+program_pegase_2: build/program_pegase_2
+
+program_pegase_6: build/program_pegase_6
+
+program_pegase_8: build/program_pegase_8
+
+convert_matrices: build/convert_matrices
+
 bench: build/bench
 
 bench_phases: build/bench_phases
 
+build/convert_matrices: tools/convert_matrices.cpp src/matrix.cpp include/matrix.hpp
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) tools/convert_matrices.cpp src/matrix.cpp -o $@
+
 build/program: $(PROGRAM_SRC) $(HEADERS)
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) $(PROGRAM_SRC) -o $@
+
+build/program_pegase_2: $(PEGASE_2_SRC) $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) -DPRS_ENABLE_PROFILE=1 -DPRS_WITH_PEGASE_MATRICES=1 -DPRS_PEGASE_MATRIX=2 $(PEGASE_2_SRC) -o $@
+
+build/program_pegase_6: $(PEGASE_6_SRC) $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) -DPRS_ENABLE_PROFILE=1 -DPRS_WITH_PEGASE_MATRICES=1 -DPRS_PEGASE_MATRIX=6 $(PEGASE_6_SRC) -o $@
+
+build/program_pegase_8: $(PEGASE_8_SRC) $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) -DPRS_ENABLE_PROFILE=1 -DPRS_WITH_PEGASE_MATRICES=1 -DPRS_PEGASE_MATRIX=8 $(PEGASE_8_SRC) -o $@
 
 build/bench: $(BENCH_SRC) $(HEADERS)
 	@mkdir -p build
