@@ -25,49 +25,33 @@ NumericFactor numericFactorization(const Matrix& PAPt, const SymbolicFactorizati
     }
 
     std::vector<Complex> w(n, Complex(0.0, 0.0));
-    bool invalidPivot = false;
-#pragma omp parallel if (n >= 64) shared(invalidPivot, w, L)
-    {
-        for (std::size_t j = 0; j < n; j++) {
-#pragma omp single
-            {
-                for (auto idx = PAPt.col_ptr[j]; idx < PAPt.col_ptr[j + 1]; idx++) {
-                    w[PAPt.row_indices[idx]] = PAPt.values[idx];
-                }
+    for (std::size_t j = 0; j < n; j++) {
+        for (auto idx = PAPt.col_ptr[j]; idx < PAPt.col_ptr[j + 1]; idx++) {
+            w[PAPt.row_indices[idx]] = PAPt.values[idx];
+        }
 
-                for (const auto& entry : rowlist[j]) {
-                    auto conjLjk = std::conj(L.lower.values[entry.pos]);
-                    w[j] -= std::norm(L.lower.values[entry.pos]);
+        for (const auto& entry : rowlist[j]) {
+            auto conjLjk = std::conj(L.lower.values[entry.pos]);
+            w[j] -= std::norm(L.lower.values[entry.pos]);
 
-                    for (auto idx = entry.pos + 1; idx < symbolic.col_ptr[entry.col + 1]; idx++) {
-                        w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
-                    }
-                }
-
-                auto pivot = w[j].real();
-                if (!std::isfinite(pivot) || pivot <= 0.0) {
-                    invalidPivot = true;
-                } else {
-                    L.diag[j] = std::sqrt(pivot);
-                    w[j] = Complex(0.0, 0.0);
-                }
-            }
-
-            if (invalidPivot) {
-                break;
-            }
-
-#pragma omp for schedule(static)
-            for (std::size_t idx = symbolic.col_ptr[j]; idx < symbolic.col_ptr[j + 1]; idx++) {
-                auto r = symbolic.row_indices[idx];
-                L.lower.values[idx] = w[r] / L.diag[j];
-                w[r] = Complex(0.0, 0.0);
+            for (auto idx = entry.pos + 1; idx < symbolic.col_ptr[entry.col + 1]; idx++) {
+                w[symbolic.row_indices[idx]] -= L.lower.values[idx] * conjLjk;
             }
         }
-    }
 
-    if (invalidPivot) {
-        throw std::runtime_error("Matrix is not positive-definite.");
+        auto pivot = w[j].real();
+        if (!std::isfinite(pivot) || pivot <= 0.0) {
+            throw std::runtime_error("Matrix is not positive-definite.");
+        }
+
+        L.diag[j] = std::sqrt(pivot);
+        w[j] = Complex(0.0, 0.0);
+
+        for (std::size_t idx = symbolic.col_ptr[j]; idx < symbolic.col_ptr[j + 1]; idx++) {
+            auto r = symbolic.row_indices[idx];
+            L.lower.values[idx] = w[r] / L.diag[j];
+            w[r] = Complex(0.0, 0.0);
+        }
     }
 
     return L;
