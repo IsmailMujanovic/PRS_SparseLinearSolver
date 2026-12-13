@@ -1,0 +1,34 @@
+date: 2026-12-07T16:52:48+01:00
+kernel: Linux DESKTOP-91NN3OC 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu: AMD Ryzen 5 3600 6-Core Processor
+cores: 12
+compiler: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+openmp threads default: unset
+  -mavx                       		[enabled]
+  -mavx2                      		[enabled]
+  -mavx256-split-unaligned-load 	[disabled]
+  -mavx256-split-unaligned-store 	[disabled]
+  -mavx5124fmaps              		[disabled]
+  -mavx5124vnniw              		[disabled]
+  -mavx512bf16                		[disabled]
+  -mavx512bitalg              		[disabled]
+  -mavx512bw                  		[disabled]
+  -mavx512cd                  		[disabled]
+  -mavx512dq                  		[disabled]
+  -mavx512er                  		[disabled]
+  -mavx512f                   		[disabled]
+  -mavx512fp16                		[disabled]
+  -mavx512ifma                		[disabled]
+  -mavx512pf                  		[disabled]
+  -mavx512vbmi                		[disabled]
+  -mavx512vbmi2               		[disabled]
+  -mavx512vl                  		[disabled]
+  -mavx512vnni                		[disabled]
+  -mavx512vp2intersect        		[disabled]
+  -mavx512vpopcntdq           		[disabled]
+  -mavxifma                   		[disabled]
+  -mavxneconvert              		[disabled]
+  -mavxvnni                   		[disabled]
+  -mavxvnniint8               		[disabled]
+  -mfma                       		[enabled]
+  -mfma4                      		[disabled]
