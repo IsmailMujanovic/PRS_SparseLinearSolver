@@ -23,6 +23,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <cctype>
 
 namespace {
 
@@ -70,6 +71,7 @@ struct Config {
     std::string csv;
     std::vector<int> grids;
     std::vector<RandomCaseSpec> randomCases;
+    std::vector<std::string> matrixFiles;
     std::vector<int> threads{1};
 };
 
@@ -331,6 +333,57 @@ FillResult fillUnderOrdering(const Matrix& A, const std::vector<std::size_t>& or
     return result;
 }
 
+Matrix loadCoordinateMatrix(const std::string& path) {
+    std::ifstream input(path);
+    if (!input) {
+        throw std::runtime_error("cannot open matrix file: " + path);
+    }
+    struct Entry { std::size_t column; std::size_t row; Complex value; };
+    std::vector<Entry> entries;
+    std::size_t maxIndex = 0;
+    std::string line;
+    while (std::getline(input, line)) {
+        const auto first = line.find_first_not_of(" \t\r");
+        if (first == std::string::npos || line[first] == '#') continue;
+        std::istringstream record(line);
+        long long r = 0, c = 0;
+        double re = 0.0, im = 0.0;
+        if (!(record >> r >> c >> re >> im)) {
+            throw std::runtime_error("invalid matrix entry in " + path + ": " + line);
+        }
+        if (r <= 0 || c <= 0) throw std::runtime_error("matrix indices must be positive in " + path);
+        const auto row = static_cast<std::size_t>(r - 1);
+        const auto col = static_cast<std::size_t>(c - 1);
+        maxIndex = std::max(maxIndex, std::max(row, col) + 1);
+        entries.push_back({col, row, Complex(re, im)});
+    }
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        return a.column != b.column ? a.column < b.column : a.row < b.row;
+    });
+    Matrix matrix(maxIndex);
+    for (std::size_t c = 0; c < maxIndex; c++) {
+        matrix.col_ptr[c + 1] = matrix.col_ptr[c];
+    }
+    std::size_t i = 0;
+    for (std::size_t c = 0; c < maxIndex; c++) {
+        while (i < entries.size() && entries[i].column == c) {
+            std::size_t j = i;
+            Complex sum(0.0, 0.0);
+            while (j < entries.size() && entries[j].column == c && entries[j].row == entries[i].row) {
+                sum += entries[j].value;
+                j++;
+            }
+            if (sum != Complex(0.0, 0.0)) {
+                matrix.row_indices.push_back(entries[i].row);
+                matrix.values.push_back(sum);
+            }
+            i = j;
+        }
+        matrix.col_ptr[c + 1] = matrix.values.size();
+    }
+    return matrix;
+}
+
 std::vector<MatrixCase> buildCases(const Config& config) {
     std::vector<MatrixCase> cases;
     if (!config.noDefaultCases) {
@@ -357,6 +410,12 @@ std::vector<MatrixCase> buildCases(const Config& config) {
         }
         cases.push_back({"custom-random-" + std::to_string(spec.n),
                          randomHPD(static_cast<std::size_t>(spec.n), spec.density, spec.seed)});
+    }
+    for (const auto& path : config.matrixFiles) {
+        std::string name = path;
+        auto slash = name.find_last_of("/\\");
+        if (slash != std::string::npos) name = name.substr(slash + 1);
+        cases.push_back({name, loadCoordinateMatrix(path)});
     }
     return cases;
 }
@@ -634,6 +693,9 @@ Config parseArguments(int argc, char** argv) {
                 throw std::runtime_error("--csv requires a path");
             }
             config.csv = argv[++i];
+        } else if (argument == "--matrix-file") {
+            if (i + 1 >= argc) throw std::runtime_error("--matrix-file requires a path");
+            config.matrixFiles.push_back(argv[++i]);
         } else if (argument == "--grid") {
             if (i + 1 >= argc) {
                 throw std::runtime_error("--grid requires a value");
@@ -682,7 +744,7 @@ Config parseArguments(int argc, char** argv) {
             std::cout << "usage: bench_eigen [--repeat N] [--large] [--detailed|--simple] "
                          "[--threads 1,2,6,12] [--no-pardiso] [--no-default] [--csv FILE] "
                          "[--only all|ours|eigen-simplicial|eigen-pardiso] "
-                         "[--grid K] [--random N:DENSITY:SEED]\n";
+                         "[--grid K] [--random N:DENSITY:SEED] [--matrix-file PATH]\n";
             std::exit(0);
         } else {
             throw std::runtime_error("unknown argument: " + argument);

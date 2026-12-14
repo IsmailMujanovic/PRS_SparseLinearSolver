@@ -1,5 +1,6 @@
 #pragma once
 
+#include <utility>
 #include <vector>
 #include <cstddef>
 #include <limits>
@@ -42,6 +43,11 @@ private:
     std::vector<std::size_t> elem_stamp;
     std::vector<std::size_t> elem_external;
     std::vector<std::size_t> outside_weight;
+
+    // Reusable scratch storage so per-pivot bookkeeping does not allocate.
+    std::vector<std::size_t> lp_buffer;
+    std::vector<std::size_t> survivors_buffer;
+    std::vector<std::pair<std::size_t, std::size_t>> hash_buffer;
 
     void bucketInsert(std::size_t vertex);
     void bucketRemove(std::size_t vertex);
