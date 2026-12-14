@@ -145,6 +145,31 @@ Benchmark mjeri svaku fazu odvojeno i podrazumijevano ispisuje samo vremena za �
 
 Glavni zaključak mjerenja na Apple M1: numerička Cholesky faktorizacija je konkurentna SuperLU-u (na istom poretku je čak brža u zidnom vremenu), dok je implementacija Minimum Degree orderinga dominantno usko grlo. Na 2D Laplacianu sa `n = 14400`, ordering zauzima oko 94% vremena i skoro 100% zaostajanja za SuperLU-om; popunjenost koju MD proizvodi je blizu SuperLU MMD popunjenosti, pa je problem u brzini implementacije MD-a (`std::set` i linearno traženje minimuma), a ne u kvalitetu poretka.
 
+## Benchmark sa Eigen
+
+Dodatni benchmark poredi naš solver sa Eigen serijskom i paralelnom CPU implementacijom:
+
+- `Eigen::SimplicialLLT` — serijski LLT,
+- `Eigen::PardisoLLT` — paralelni LLT preko Intel MKL-a.
+
+Eigen je header-only; za paralelni dio potreban je MKL. Kratko uputstvo je u [benchmark/EIGEN.md](benchmark/EIGEN.md).
+
+```bash
+git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git third_party/eigen
+make bench-eigen EIGEN_INCLUDE=third_party/eigen
+./benchmark/run-eigen.sh --repeat 3 --threads 1,6,12 --detailed
+```
+
+Isti benchmark se može izgraditi i u `OpenMP_v1` stablu:
+
+```bash
+cd OpenMP_v1
+make bench-eigen EIGEN_INCLUDE=../third_party/eigen
+./benchmark/run-eigen.sh --repeat 3 --threads 1,6,12 --detailed
+```
+
+Konkretni rezultati, tabela i chart za četiri varijante (naš serijski, naš OpenMP, Eigen serijski, Eigen paralelni) nalaze se u [docs/benchmark-four-way.md](docs/benchmark-four-way.md).
+
 ## Dokumentacija
 
 Detaljnije objašnjenje cijelog procesa nalazi se u [docs/EXPLANATION.md](docs/EXPLANATION.md). Provjera ulazne matrice opisana je gore u sekciji "Provjera ulazne matrice".

@@ -11,6 +11,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PRS_ENABLE_PROFILE "Print wall-clock timings for solver phases" OFF)
 option(PRS_ENABLE_PREFETCH "Enable custom software prefetch in the numeric kernel" OFF)
+option(PRS_BUILD_EIGEN_BENCH "Build the Eigen serial/parallel benchmark" ON)
+option(PRS_BUILD_SUPERLU_BENCH "Build the SuperLU benchmark" ON)
 set(PRS_PREFETCH_DISTANCE "8" CACHE STRING "Software prefetch lookahead distance in elements")
 set(PRS_PREFETCH_SITES "1" CACHE STRING "Software prefetch site bitmask (see include/prefetch.hpp)")
 set(PRS_PREFETCH_WRITE_HINT "1" CACHE STRING "Use prefetchw (1) or prefetcht0 (0) for write destinations")
@@ -84,6 +86,75 @@ target_include_directories(bench_phases PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/incl
 target_compile_definitions(bench_phases PRIVATE ${PRS_PREFETCH_DEFINITIONS})
 target_link_libraries(bench_phases PRIVATE prs_solver)
 
+if(PRS_BUILD_EIGEN_BENCH)
+    find_package(Eigen3 3.4 QUIET NO_MODULE)
+    if(NOT Eigen3_FOUND)
+        find_path(EIGEN3_INCLUDE_DIR NAMES Eigen/Sparse
+            HINTS
+                "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/eigen"
+                /usr/include/eigen3
+                /usr/local/include/eigen3)
+        if(EIGEN3_INCLUDE_DIR)
+            add_library(Eigen3::Eigen INTERFACE IMPORTED)
+            set_target_properties(Eigen3::Eigen PROPERTIES
+                INTERFACE_INCLUDE_DIRECTORIES "${EIGEN3_INCLUDE_DIR}")
+        endif()
+    endif()
+
+    if(TARGET Eigen3::Eigen)
+        add_executable(bench_eigen
+            ../benchmark/bench_eigen.cpp
+            ../benchmark/eigen_adapter.cpp)
+        target_include_directories(bench_eigen PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../benchmark)
+        target_compile_definitions(bench_eigen PRIVATE ${PRS_PREFETCH_DEFINITIONS})
+        target_link_libraries(bench_eigen PRIVATE prs_solver Eigen3::Eigen)
+
+        set(MKL_INCLUDE_DIR "" CACHE PATH "Directory containing mkl_pardiso.h")
+        set(MKL_LIBRARIES "" CACHE STRING "MKL libraries for Eigen PardisoLLT")
+        if(NOT MKL_INCLUDE_DIR)
+            find_path(MKL_INCLUDE_DIR NAMES mkl_pardiso.h
+                HINTS
+                    /opt/intel/oneapi/mkl/latest/include
+                    ${MKL_ROOT}/include)
+            if(NOT MKL_INCLUDE_DIR)
+                find_path(MKL_INCLUDE_DIR NAMES mkl_pardiso.h
+                    PATHS /usr/include /usr/local/include
+                    PATH_SUFFIXES mkl)
+            endif()
+            if(NOT MKL_INCLUDE_DIR AND EXISTS "/usr/include/mkl/mkl_pardiso.h")
+                set(MKL_INCLUDE_DIR "/usr/include/mkl")
+            endif()
+        endif()
+        if(NOT MKL_LIBRARIES)
+            find_library(MKL_INTEL_LP64_LIBRARY NAMES mkl_intel_lp64)
+            find_library(MKL_GNU_THREAD_LIBRARY NAMES mkl_gnu_thread)
+            find_library(MKL_CORE_LIBRARY NAMES mkl_core)
+            if(MKL_INTEL_LP64_LIBRARY AND MKL_GNU_THREAD_LIBRARY AND MKL_CORE_LIBRARY)
+                set(MKL_LIBRARIES
+                    ${MKL_INTEL_LP64_LIBRARY}
+                    ${MKL_GNU_THREAD_LIBRARY}
+                    ${MKL_CORE_LIBRARY}
+                    pthread m dl)
+            endif()
+        endif()
+        if(MKL_INCLUDE_DIR AND MKL_LIBRARIES)
+            target_compile_definitions(bench_eigen PRIVATE PRS_HAVE_MKL=1)
+            target_include_directories(bench_eigen PRIVATE ${MKL_INCLUDE_DIR})
+            target_link_libraries(bench_eigen PRIVATE ${MKL_LIBRARIES})
+        else()
+            message(STATUS "Eigen Pardiso benchmark disabled: MKL was not found")
+        endif()
+
+        if(MSVC)
+            target_compile_options(bench_eigen PRIVATE /utf-8)
+        endif()
+    else()
+        message(STATUS "Eigen benchmark disabled: Eigen3 was not found")
+    endif()
+endif()
+
 if(MSVC)
     target_compile_options(program PRIVATE /utf-8)
     target_compile_options(program_pegase_2 PRIVATE /utf-8)
@@ -102,6 +173,7 @@ else()
     target_compile_options(bench_phases PRIVATE -fno-omit-frame-pointer)
 endif()
 
+if(PRS_BUILD_SUPERLU_BENCH)
 set(SUPERLU_ROOT "" CACHE PATH "SuperLU installation prefix")
 set(SUPERLU_INCLUDE_DIR "" CACHE PATH "Directory containing slu_zdefs.h")
 set(SUPERLU_LIBRARY "" CACHE FILEPATH "SuperLU library")
@@ -181,3 +253,6 @@ if(NOT SUPERLU_TARGET)
 endif()
 
 target_link_libraries(bench PRIVATE ${SUPERLU_TARGET})
+else()
+    message(STATUS "SuperLU benchmark disabled (PRS_BUILD_SUPERLU_BENCH=OFF)")
+endif()

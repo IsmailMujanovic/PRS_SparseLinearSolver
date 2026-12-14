@@ -11,6 +11,9 @@ build/
 build-*/
 cmake-build-*/
 
+# Locally downloaded Eigen (header-only)
+third_party/
+
 # IDE files
 .vs/
 .vscode/

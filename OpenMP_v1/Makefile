@@ -90,9 +90,22 @@ PEGASE_6_SRC := src/main.cpp src/validate.cpp matrices/pegase_6_complex_csc.cpp 
 PEGASE_8_SRC := src/main.cpp src/validate.cpp matrices/pegase_8_complex_csc.cpp $(SRC)
 BENCH_SRC := benchmark/bench_superlu.cpp benchmark/superlu_adapter.cpp $(SRC)
 PHASE_BENCH_SRC := benchmark/bench_phases.cpp $(SRC)
-HEADERS := $(wildcard include/*.hpp) benchmark/superlu_adapter.hpp
+BENCH_EIGEN_SRC := ../benchmark/bench_eigen.cpp ../benchmark/eigen_adapter.cpp $(SRC)
+HEADERS := $(wildcard include/*.hpp) benchmark/superlu_adapter.hpp ../benchmark/eigen_adapter.hpp
 
-.PHONY: all program program_pegase_2 program_pegase_6 program_pegase_8 convert_matrices bench bench_phases run clean
+EIGEN_INCLUDE ?= ../third_party/eigen
+EIGEN_CFLAGS ?= -I$(EIGEN_INCLUDE)
+
+MKL_INCLUDE ?= /usr/include/mkl
+MKL_LIBS ?= -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -lpthread -lm -ldl
+MKL_CFLAGS :=
+MKL_LINK_LIBS :=
+ifneq ($(wildcard $(MKL_INCLUDE)/mkl_pardiso.h),)
+    MKL_CFLAGS += -I$(MKL_INCLUDE) -DPRS_HAVE_MKL=1
+    MKL_LINK_LIBS := $(MKL_LIBS)
+endif
+
+.PHONY: all program program_pegase_2 program_pegase_6 program_pegase_8 convert_matrices bench bench_phases bench-eigen run clean
 
 all: program
 
@@ -137,6 +150,12 @@ build/bench: $(BENCH_SRC) $(HEADERS)
 build/bench_phases: $(PHASE_BENCH_SRC) $(HEADERS)
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(PREFETCH_FLAGS) $(PHASE_BENCH_SRC) -o $@
+
+build/bench-eigen: $(BENCH_EIGEN_SRC) $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -DNDEBUG -I../benchmark $(EIGEN_CFLAGS) $(MKL_CFLAGS) $(PREFETCH_FLAGS) $(BENCH_EIGEN_SRC) $(MKL_LINK_LIBS) -o $@
+
+bench-eigen: build/bench-eigen
 
 run: build/bench
 	./benchmark/run.sh

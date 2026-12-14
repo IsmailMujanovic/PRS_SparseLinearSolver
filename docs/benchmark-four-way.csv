@@ -1,0 +1,20 @@
+metric,unit,our_serial,our_openmp_6t,eigen_simplicial,eigen_pardiso_6t,note
+matrix,text,complexLaplacian2D(200),complexLaplacian2D(200),complexLaplacian2D(200),complexLaplacian2D(200),n=40000 nnz(A)=199200
+threads,count,1,6,1,6,"Pardiso uses MKL threads; OpenMP_v1 uses GNU OpenMP"
+total_ms,ms,220.342,222.740,162.795,110.475,median of 5 runs
+speedup_vs_our_serial,ratio,1.000,0.989,1.353,1.994,higher is better
+ordering_or_analysis_ms,ms,41.429,44.278,7.539,79.825,"Pardiso analysis includes ordering+symbolic"
+symbolic_ms,ms,14.721,17.953,5.806,,Pardiso does not expose separately
+numeric_ms,ms,152.821,150.552,141.333,17.204,
+solve_ms,ms,6.639,8.003,7.635,15.573,
+nnz_l,nonzeros,1059680,1059680,1139835,1073803,
+fill_ratio,ratio,5.320,5.320,5.722,5.391,nnz(L)/nnz(A)
+factor_values_mib,mib,16.169,16.169,17.392,16.385,nnz(L)*16 bytes
+peak_rss_mib,mib,81.5,88.4,59.4,78.1,/usr/bin/time -v max RSS
+cpu_utilization,percent,99,176,99,304,/usr/bin/time -v percent of CPU
+numeric_gflops,gflop_per_s,2.998,3.043,3.541,27.785,flops/(numeric seconds*1e9)
+instructions_m,millions,177.8,n/a,141.1,226.6,cachegrind grid60 1t
+d1_cache_hit,percent,96.9,n/a,96.1,98.3,cachegrind grid60 1t
+lld_cache_hit,percent,99.6,n/a,99.4,99.8,cachegrind grid60 1t
+branch_mispredict,percent,3.5,n/a,3.9,6.1,cachegrind grid60 1t
+relative_residual,ratio,8.74e-16,8.74e-16,9.18e-16,1.52e-16,
